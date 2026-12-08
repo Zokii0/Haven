@@ -217,7 +217,9 @@ public class MigrationActivity extends Activity {
         try {
             dpm.addCrossProfileIntentFilter(
                     new ComponentName(context, HavenDeviceAdminReceiver.class),
-                    filter, DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED);
+                    // Activities in the managed profile may receive this intent when it is
+                    // sent from the parent (personal) profile.
+                    filter, DevicePolicyManager.FLAG_MANAGED_CAN_ACCESS_PARENT);
         } catch (SecurityException e) {
             Log.w(TAG, "Cannot register the migration intent filter", e);
         }
