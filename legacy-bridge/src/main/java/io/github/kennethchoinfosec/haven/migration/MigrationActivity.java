@@ -78,6 +78,8 @@ public class MigrationActivity extends Activity {
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private int mFinishChecks;
     private boolean mWaitingForTransfer;
+    private boolean mResumed;
+    private boolean mPendingTransfer;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -106,6 +108,12 @@ public class MigrationActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        mResumed = true;
+        if (mPendingTransfer) {
+            mPendingTransfer = false;
+            transferProfile();
+            return;
+        }
         if (mShowingResult) {
             return;
         }
@@ -122,6 +130,7 @@ public class MigrationActivity extends Activity {
 
     @Override
     protected void onPause() {
+        mResumed = false;
         // Checks continue in onResume() when the user comes back.
         mHandler.removeCallbacksAndMessages(null);
         super.onPause();
@@ -512,7 +521,7 @@ public class MigrationActivity extends Activity {
             // Not a silent install on this device: let the user confirm it.
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
             if (confirm != null) {
-                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                // Keep the confirmation in this task, so Android returns here afterwards.
                 try {
                     startActivity(confirm);
                     return;
@@ -524,7 +533,13 @@ public class MigrationActivity extends Activity {
         }
         unregisterInstallReceiver();
         if (status == PackageInstaller.STATUS_SUCCESS && isTargetInstalled()) {
-            transferProfile();
+            if (mResumed) {
+                transferProfile();
+            } else {
+                // Finish in onResume(): Android does not let a background app open the
+                // personal-profile side or start the new app.
+                mPendingTransfer = true;
+            }
         } else {
             String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
             Log.w(TAG, "Install into the work profile failed: " + status + " " + message);
