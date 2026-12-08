@@ -243,4 +243,9 @@
     <string name="settings_experience_mode_title">Experience mode</string>
     <string name="settings_experience_mode_pref_title">Haven experience mode</string>
     <string name="mode_isolation_disabled_hint">Isolation features are hidden in Launcher-only mode. Enable them in Experience mode settings.</string>
+    <string name="legacy_migration_title">Keep your existing work profile</string>
+    <string name="legacy_migration_open_bridge">Your work profile is still managed by the old Haven. Open Haven migration and tap Continue in work profile to move it to this app. Your work apps and their data are kept.</string>
+    <string name="legacy_migration_update_old">Your work profile is still managed by the old Haven. To move it to this app without losing your work apps and their data, update the old Haven to Haven migration (0.1.6), then open it.</string>
+    <string name="legacy_migration_open">Open Haven migration</string>
+    <string name="legacy_migration_download">Get Haven migration</string>
 </resources>

@@ -13,12 +13,15 @@ import android.content.IntentFilter;
 import android.content.IntentSender;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.CrossProfileApps;
+import android.content.pm.LauncherApps;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PersistableBundle;
 import android.os.UserHandle;
 import android.os.UserManager;
@@ -49,6 +52,7 @@ public class MigrationActivity extends Activity {
 
     static final String TARGET_PACKAGE = "com.arcturus.haven";
     static final String TARGET_ADMIN_RECEIVER = "com.arcturus.haven.receivers.HavenDeviceAdminReceiver";
+    static final String TARGET_TRY_START_SERVICE = "com.arcturus.haven.action.TRY_START_SERVICE";
     static final String EXTRA_MIGRATED_FROM = "com.arcturus.haven.extra.MIGRATED_FROM";
     /** Forwarded from the personal profile to the work profile; carries the APK paths. */
     static final String ACTION_MIGRATE = "io.github.kennethchoinfosec.haven.action.MIGRATE";
@@ -70,6 +74,8 @@ public class MigrationActivity extends Activity {
     // Set once the transfer has been attempted, so that onResume() does not replace the
     // result with a fresh evaluation (starting the new app pauses and resumes us).
     private boolean mShowingResult;
+    private final Handler mHandler = new Handler(Looper.getMainLooper());
+    private int mFinishChecks;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -114,6 +120,7 @@ public class MigrationActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        mHandler.removeCallbacksAndMessages(null);
         unregisterInstallReceiver();
         dismissDialog();
         super.onDestroy();
@@ -122,6 +129,22 @@ public class MigrationActivity extends Activity {
     // ---- Personal profile ----
 
     private void showPersonalProfileStep() {
+        if (isTargetInstalled() && isMigrationDone()) {
+            showFinishStep();
+            return;
+        }
+        if (isTargetInstalled() && isTargetInWorkProfile()) {
+            // The profile was just handed over and the new app is still applying its
+            // policies. Check again shortly.
+            if (mFinishChecks++ < 20) {
+                showDialog(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle(R.string.migration_title)
+                        .setMessage(R.string.migration_finishing)
+                        .setNegativeButton(R.string.migration_close, (d, w) -> finish()));
+                mHandler.postDelayed(this::showPersonalProfileStep, 500);
+                return;
+            }
+        }
         if (!isTargetInstalled()) {
             showDialog(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle(R.string.migration_title)
@@ -142,6 +165,65 @@ public class MigrationActivity extends Activity {
                 .setMessage(R.string.migration_ready)
                 .setPositiveButton(R.string.migration_continue, (d, w) -> openInWorkProfile(workProfile))
                 .setNegativeButton(R.string.migration_close, (d, w) -> finish()));
+    }
+
+    private void showFinishStep() {
+        showDialog(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(R.string.migration_title)
+                .setMessage(R.string.migration_done)
+                .setPositiveButton(R.string.migration_finish, (d, w) -> finishMigration())
+                .setNegativeButton(R.string.migration_close, (d, w) -> finish()));
+    }
+
+    /** Opens the new Haven and asks the user to uninstall this bridge on top of it. */
+    private void finishMigration() {
+        List<Intent> intents = new ArrayList<>();
+        Intent open = getPackageManager().getLaunchIntentForPackage(TARGET_PACKAGE);
+        if (open != null) {
+            intents.add(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        }
+        intents.add(new Intent(Intent.ACTION_DELETE, Uri.fromParts("package", getPackageName(), null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try {
+            startActivities(intents.toArray(new Intent[0]));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Log.w(TAG, "Cannot finish the migration", e);
+        }
+        finish();
+    }
+
+    /**
+     * True once the new Haven manages the work profile: it then registers its cross-profile
+     * intent filters, so TRY_START_SERVICE resolves to the system forwarder (the same check
+     * the new Haven uses to detect its work profile).
+     */
+    private boolean isMigrationDone() {
+        Intent probe = new Intent(TARGET_TRY_START_SERVICE);
+        for (ResolveInfo info : getPackageManager().queryIntentActivities(probe, 0)) {
+            if (!TARGET_PACKAGE.equals(info.activityInfo.packageName)
+                    && !getPackageName().equals(info.activityInfo.packageName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isTargetInWorkProfile() {
+        LauncherApps launcherApps = getSystemService(LauncherApps.class);
+        UserManager userManager = getSystemService(UserManager.class);
+        for (UserHandle user : userManager.getUserProfiles()) {
+            if (user.equals(android.os.Process.myUserHandle())) {
+                continue;
+            }
+            try {
+                if (launcherApps.isPackageEnabled(TARGET_PACKAGE, user)) {
+                    return true;
+                }
+            } catch (SecurityException ignored) {
+                // Not a profile of this user.
+            }
+        }
+        return false;
     }
 
     private UserHandle findWorkProfile() {
@@ -459,6 +541,11 @@ public class MigrationActivity extends Activity {
             return;
         }
 
+        // Bring the personal-profile side to the front first: it shows the final step
+        // (open the new Haven, uninstall this bridge). Do this before starting the new app,
+        // because the new app hides this package inside the profile, which ends this process.
+        boolean openedPersonal = openPersonalProfile();
+
         // Start the new app once inside the profile so that it leaves the stopped state and
         // finishes its profile-owner setup even if the TRANSFER_OWNERSHIP_COMPLETE broadcast
         // was not delivered. Its launcher entry hides itself again right away.
@@ -471,7 +558,26 @@ public class MigrationActivity extends Activity {
             }
         }
 
-        showMessage(getString(R.string.migration_done));
+        if (openedPersonal) {
+            finish();
+        } else {
+            showMessage(getString(R.string.migration_done));
+        }
+    }
+
+    private boolean openPersonalProfile() {
+        List<UserHandle> targets = getSystemService(CrossProfileApps.class).getTargetUserProfiles();
+        if (targets.isEmpty()) {
+            return false;
+        }
+        try {
+            getSystemService(CrossProfileApps.class).startMainActivity(
+                    new ComponentName(getPackageName(), LAUNCHER_ALIAS), targets.get(0));
+            return true;
+        } catch (SecurityException | IllegalStateException e) {
+            Log.w(TAG, "Cannot open the personal profile side", e);
+            return false;
+        }
     }
 
     // ---- Helpers ----

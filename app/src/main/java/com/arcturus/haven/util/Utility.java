@@ -122,6 +122,40 @@ public class Utility {
         enforceUserRestrictions(context);
         SettingsManager.getInstance().applyAll();
         hideMainActivityInManagedProfile(context);
+        removeLegacyHavenFromProfile(context);
+    }
+
+    // Package name of Haven 0.1.x and of the 0.1.6 migration bridge.
+    public static final String LEGACY_PACKAGE = "io.github.kennethchoinfosec.haven";
+
+    // After a migration, the old bridge is still installed inside the work profile, but it is
+    // no longer needed. Hide it right away (a profile owner can do that silently) and try to
+    // uninstall it. If the system wants the user to confirm the uninstall, it stays hidden.
+    private static void removeLegacyHavenFromProfile(Context context) {
+        DevicePolicyManager dpm = context.getSystemService(DevicePolicyManager.class);
+        ComponentName admin = new ComponentName(context.getApplicationContext(), HavenDeviceAdminReceiver.class);
+        try {
+            context.getPackageManager().getPackageInfo(LEGACY_PACKAGE, 0);
+        } catch (PackageManager.NameNotFoundException e) {
+            return;
+        }
+        try {
+            dpm.setApplicationHidden(admin, LEGACY_PACKAGE, true);
+        } catch (SecurityException e) {
+            // Ignore: the uninstall below may still work.
+        }
+        try {
+            // The result is not needed; nothing in the app listens for this action.
+            Intent result = new Intent("com.arcturus.haven.action.LEGACY_UNINSTALL_RESULT")
+                    .setPackage(context.getPackageName());
+            int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    ? PendingIntent.FLAG_MUTABLE : 0;
+            PendingIntent pi = PendingIntent.getBroadcast(context, 0, result, flags);
+            context.getPackageManager().getPackageInstaller()
+                    .uninstall(LEGACY_PACKAGE, pi.getIntentSender());
+        } catch (RuntimeException e) {
+            // Stays hidden.
+        }
     }
 
     // Enforce policies and configurations in the work profile

@@ -36,6 +36,8 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
 
     <queries>
+        <!-- Haven 0.1.x / the 0.1.6 migration bridge -->
+        <package android:name="io.github.kennethchoinfosec.haven" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

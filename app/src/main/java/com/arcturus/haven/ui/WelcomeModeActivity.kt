@@ -33,6 +33,11 @@ class WelcomeModeActivity : AppCompatActivity() {
             return
         }
 
+        if (LegacyMigration.needsMigration(this)) {
+            LegacyMigration.showPrompt(this)
+            return
+        }
+
         val isReconfigure = intent.getBooleanExtra(EXTRA_RECONFIGURE, false)
         if (!isReconfigure && HavenModePreferences.isWelcomeCompleted(this)) {
             routeToMode(HavenModePreferences.getMode(this))

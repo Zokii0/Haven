@@ -5,6 +5,8 @@
     <string name="device_admin_desc">App Isolation Service</string>
 
     <string name="migration_title">Move to the new Haven</string>
+    <string name="migration_finish">Finish</string>
+    <string name="migration_finishing">Finishing the move…</string>
     <string name="migration_close">Close</string>
 
     <string name="migration_need_new_app">Haven 1.0 is now a separate app (com.arcturus.haven). This version only moves your existing work profile to it, so you keep all apps and data inside the profile.\n\nFirst install the new Haven in your personal profile. Do not set up isolation in it yet. Then come back here.</string>

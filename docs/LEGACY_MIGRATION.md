@@ -42,6 +42,15 @@ updates the existing 0.1.x installation in place and hands the work profile over
    before starting the setup wizard, so the transferred profile is picked up instead of
    provisioning a new one.
 
+After the transfer, the work-profile side opens the personal-profile side of the bridge,
+which shows a Finish button: it opens the new Haven and asks the user to uninstall the
+bridge from the personal profile. The new Haven hides the bridge's leftover copy inside the
+work profile and tries to uninstall it (`removeLegacyHavenFromProfile()`).
+
+If the new Haven is opened before the migration, it detects the old package and the existing
+work profile (`LegacyMigration`) and points the user to Haven migration instead of starting a
+setup that would fail.
+
 Apps, app data, frozen state and user restrictions in the profile are kept. Settings,
 freeze lists and launcher shortcuts from 0.1.x are not carried over. After the move,
 the user uninstalls Haven migration from the personal profile; its copy in the work
