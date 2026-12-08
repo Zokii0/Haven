@@ -389,7 +389,7 @@ public class MigrationActivity extends Activity {
     private void showWorkProfileStep() {
         showDialog(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(R.string.migration_title)
-                .setMessage(R.string.migration_confirm)
+                .setMessage(html(R.string.migration_confirm))
                 .setPositiveButton(R.string.migration_start, (d, w) -> migrate())
                 .setNegativeButton(R.string.migration_close, (d, w) -> finish()));
     }
