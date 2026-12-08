@@ -76,6 +76,7 @@ public class MigrationActivity extends Activity {
     private boolean mShowingResult;
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private int mFinishChecks;
+    private boolean mWaitingForTransfer;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -119,6 +120,13 @@ public class MigrationActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        // Checks continue in onResume() when the user comes back.
+        mHandler.removeCallbacksAndMessages(null);
+        super.onPause();
+    }
+
+    @Override
     protected void onDestroy() {
         mHandler.removeCallbacksAndMessages(null);
         unregisterInstallReceiver();
@@ -129,6 +137,20 @@ public class MigrationActivity extends Activity {
     // ---- Personal profile ----
 
     private void showPersonalProfileStep() {
+        if (mWaitingForTransfer) {
+            if (isTargetInstalled() && isMigrationDone()) {
+                mWaitingForTransfer = false;
+                showFinishStep();
+            } else {
+                showDialog(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle(R.string.migration_title)
+                        .setMessage(R.string.migration_waiting)
+                        .setNegativeButton(R.string.migration_close, (d, w) -> finish()));
+                mHandler.removeCallbacksAndMessages(null);
+                mHandler.postDelayed(this::showPersonalProfileStep, 1000);
+            }
+            return;
+        }
         if (isTargetInstalled() && isMigrationDone()) {
             showFinishStep();
             return;
@@ -247,7 +269,11 @@ public class MigrationActivity extends Activity {
         if (forward != null) {
             try {
                 startActivity(forward);
-                finish();
+                // Stay open in the background: Android may not let the work-profile side
+                // bring us back once it is done (background activity start limits), so we
+                // watch for the end of the move ourselves and show the final step when the
+                // user returns here.
+                mWaitingForTransfer = true;
                 return;
             } catch (ActivityNotFoundException | SecurityException e) {
                 Log.w(TAG, "Cannot forward the migration intent", e);

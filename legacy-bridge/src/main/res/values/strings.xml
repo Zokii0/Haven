@@ -6,6 +6,7 @@
 
     <string name="migration_title">Move to the new Haven</string>
     <string name="migration_finish">Finish</string>
+    <string name="migration_waiting">Moving the work profile… Follow the steps in the work profile. This screen continues when the move is done.</string>
     <string name="migration_finishing">Finishing the move…</string>
     <string name="migration_close">Close</string>
 
