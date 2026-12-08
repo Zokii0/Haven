@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Move" arrow: deliberately different from the Haven icon, so the bridge is not
+     mistaken for the app itself. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,50h26v8h-26z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M58,40l18,14l-18,14z" />
+</vector>

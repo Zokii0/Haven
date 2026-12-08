@@ -23,6 +23,8 @@
     <string name="migration_install_failed_detail">The new Haven could not be added to the work profile. Make sure it is installed in your personal profile, then try again.\n\n%1$s</string>
     <string name="migration_not_supported">This version of the new Haven cannot take over an existing work profile yet. Update it and try again.\n\n%1$s</string>
     <string name="migration_failed">Moving the profile failed. Your work profile and its apps were not changed.\n\n%1$s</string>
-    <string name="migration_done">Done. The new Haven now manages this work profile.\n\nOpen the new Haven in your personal profile. After that, uninstall this old Haven from your personal profile and from the Work tab.</string>
+    <string name="migration_done">Done. The new Haven now manages this work profile.
+
+Open Haven in your personal profile. After that, uninstall Haven migration from your personal profile. Its copy inside the work profile can be uninstalled from the work app list in the new Haven, or in Settings → Apps → Work.</string>
     <string name="migration_already_done">This work profile is already managed by another app. You can uninstall this old Haven.</string>
 </resources>

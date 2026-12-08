@@ -53,6 +53,10 @@ public class MigrationActivity extends Activity {
     /** Forwarded from the personal profile to the work profile; carries the APK paths. */
     static final String ACTION_MIGRATE = "io.github.kennethchoinfosec.haven.action.MIGRATE";
     static final String EXTRA_TARGET_APKS = "io.github.kennethchoinfosec.haven.extra.TARGET_APKS";
+    private static final String LAUNCHER_ALIAS =
+            "io.github.kennethchoinfosec.haven.migration.Launcher";
+    private static final String MIGRATE_ALIAS =
+            "io.github.kennethchoinfosec.haven.migration.MigrateFromPersonal";
     private static final String ACTION_INSTALL_RESULT =
             "io.github.kennethchoinfosec.haven.migration.INSTALL_RESULT";
     private static final String RELEASES_URL =
@@ -72,6 +76,9 @@ public class MigrationActivity extends Activity {
         super.onCreate(savedInstanceState);
         mPolicyManager = getSystemService(DevicePolicyManager.class);
         readTargetApks(getIntent());
+        if (!mPolicyManager.isProfileOwnerApp(getPackageName()) && !isInManagedProfile()) {
+            preparePersonalProfile(this);
+        }
     }
 
     @Override
@@ -96,7 +103,7 @@ public class MigrationActivity extends Activity {
         }
         // Re-evaluate every time, e.g. after the user installed the new app and came back.
         if (mPolicyManager.isProfileOwnerApp(getPackageName())) {
-            registerMigrateForwarding(this);
+            prepareWorkProfile(this);
             showWorkProfileStep();
         } else if (isInManagedProfile()) {
             showMessage(getString(R.string.migration_already_done));
@@ -170,7 +177,7 @@ public class MigrationActivity extends Activity {
         // side then asks the user to come back here and continue again.
         try {
             getSystemService(CrossProfileApps.class).startMainActivity(
-                    new ComponentName(this, MigrationActivity.class), workProfile);
+                    new ComponentName(getPackageName(), LAUNCHER_ALIAS), workProfile);
             finish();
         } catch (SecurityException | IllegalStateException e) {
             Log.w(TAG, "Cannot start migration inside the work profile", e);
@@ -206,8 +213,34 @@ public class MigrationActivity extends Activity {
         return null;
     }
 
+    /**
+     * Work profile (profile owner): accept ACTION_MIGRATE from the personal profile and hide
+     * the launcher entry, so the only "Haven migration" icon is the personal-profile one.
+     */
+    static void prepareWorkProfile(Context context) {
+        registerMigrateForwarding(context);
+        setAliasEnabled(context, MIGRATE_ALIAS, true);
+        setAliasEnabled(context, LAUNCHER_ALIAS, false);
+    }
+
+    /**
+     * Personal profile: do not handle ACTION_MIGRATE here, so the system forwards it to the
+     * work profile instead of offering a chooser with both profiles.
+     */
+    static void preparePersonalProfile(Context context) {
+        setAliasEnabled(context, MIGRATE_ALIAS, false);
+    }
+
+    private static void setAliasEnabled(Context context, String alias, boolean enabled) {
+        context.getPackageManager().setComponentEnabledSetting(
+                new ComponentName(context.getPackageName(), alias),
+                enabled ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                        : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP);
+    }
+
     /** Lets the personal profile start ACTION_MIGRATE inside this work profile. */
-    static void registerMigrateForwarding(Context context) {
+    private static void registerMigrateForwarding(Context context) {
         DevicePolicyManager dpm = context.getSystemService(DevicePolicyManager.class);
         if (!dpm.isProfileOwnerApp(context.getPackageName())) {
             return;

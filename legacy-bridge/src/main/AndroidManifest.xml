@@ -26,26 +26,41 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@mipmap/ic_launcher_egg"
+        android:icon="@mipmap/ic_launcher_migration"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_egg_round"
+        android:roundIcon="@mipmap/ic_launcher_migration"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Translucent.NoTitleBar">
 
         <activity
             android:name=".migration.MigrationActivity"
+            android:exported="false"
+            android:launchMode="singleTask" />
+
+        <!-- Launcher entry. Hidden again inside the work profile, so users only see one
+             "Haven migration" icon (in the personal profile). -->
+        <activity-alias
+            android:name=".migration.Launcher"
             android:exported="true"
-            android:launchMode="singleTask">
+            android:targetActivity=".migration.MigrationActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Forwarded from the personal profile through a cross-profile intent filter. -->
+        </activity-alias>
+
+        <!-- Forwarded from the personal profile through a cross-profile intent filter.
+             Disabled in the personal profile, so the system forwards the intent straight
+             to the work profile instead of showing a chooser. -->
+        <activity-alias
+            android:name=".migration.MigrateFromPersonal"
+            android:exported="true"
+            android:targetActivity=".migration.MigrationActivity">
             <intent-filter>
                 <action android:name="io.github.kennethchoinfosec.haven.action.MIGRATE" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
         <receiver
             android:name=".migration.PackageReplacedReceiver"

@@ -13,17 +13,24 @@ updates the existing 0.1.x installation in place and hands the work profile over
 
 1. The user installs `com.arcturus.haven` in the personal profile and does **not**
    set up isolation in it.
-2. The user updates the old Haven to the 0.1.6 bridge. The update applies to the copy
-   in the personal profile and to the profile-owner copy inside the work profile.
-   The device admin receiver keeps its 0.1.x class name, so the bridge stays the
-   profile owner.
-3. Opening the bridge in the personal profile checks that the new app is installed and
-   opens the bridge inside the work profile (`CrossProfileApps.startMainActivity`).
+2. The user updates the old Haven to the 0.1.6 bridge ("Haven migration"). The update
+   applies to the copy in the personal profile and to the profile-owner copy inside the
+   work profile. The device admin receiver keeps its 0.1.x class name, so the bridge
+   stays the profile owner. After the update (`MY_PACKAGE_REPLACED`), the work-profile
+   copy registers a cross-profile intent filter for `ACTION_MIGRATE` and hides its own
+   launcher entry, so users only see one "Haven migration" icon.
+3. Opening Haven migration in the personal profile checks that the new app is installed.
+   "Continue in work profile" sends `ACTION_MIGRATE` to the work profile with the APK
+   paths of the new app as extras. An app inside the work profile cannot see a package
+   that is only installed in the personal profile, so the paths have to come from the
+   personal side (Haven does the same when it clones apps).
 4. Inside the work profile, the bridge:
-   - installs `com.arcturus.haven` into the profile if needed, by streaming the APK of the
-     personal-profile copy into a `PackageInstaller` session (the same way Haven installs
-     apps into the work profile; `installExistingPackage()` is limited to device owners and
-     affiliated profile owners),
+   - installs `com.arcturus.haven` into the profile by streaming those APKs into a
+     `PackageInstaller` session (only APKs under `/data/app` that declare
+     `com.arcturus.haven` are accepted). `installExistingPackage()` is not an option: it
+     is limited to device owners and affiliated profile owners. Android asks the user to
+     allow installs from "Haven migration" and to confirm the install, as it does when
+     Haven installs apps into the work profile,
    - clears the 0.1.x cross-profile intent filters,
    - calls `transferOwnership()` to `com.arcturus.haven/.receivers.HavenDeviceAdminReceiver`,
    - starts the new app once inside the profile.
@@ -37,7 +44,8 @@ updates the existing 0.1.x installation in place and hands the work profile over
 
 Apps, app data, frozen state and user restrictions in the profile are kept. Settings,
 freeze lists and launcher shortcuts from 0.1.x are not carried over. After the move,
-the user uninstalls the old Haven from the personal profile and from the Work tab.
+the user uninstalls Haven migration from the personal profile; its copy in the work
+profile can be uninstalled from the new Haven's work app list.
 
 ## Releasing the bridge
 
