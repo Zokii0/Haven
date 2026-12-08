@@ -20,6 +20,7 @@ import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.Html;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PersistableBundle;
@@ -170,7 +171,7 @@ public class MigrationActivity extends Activity {
         if (!isTargetInstalled()) {
             showDialog(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle(R.string.migration_title)
-                    .setMessage(R.string.migration_need_new_app)
+                    .setMessage(html(R.string.migration_need_new_app))
                     .setPositiveButton(R.string.migration_download, (d, w) -> openReleasesPage())
                     .setNegativeButton(R.string.migration_close, (d, w) -> finish()));
             return;
@@ -184,7 +185,7 @@ public class MigrationActivity extends Activity {
 
         showDialog(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(R.string.migration_title)
-                .setMessage(R.string.migration_ready)
+                .setMessage(html(R.string.migration_ready))
                 .setPositiveButton(R.string.migration_continue, (d, w) -> openInWorkProfile(workProfile))
                 .setNegativeButton(R.string.migration_close, (d, w) -> finish()));
     }
@@ -607,6 +608,10 @@ public class MigrationActivity extends Activity {
     }
 
     // ---- Helpers ----
+
+    private CharSequence html(int resId) {
+        return Html.fromHtml(getString(resId), Html.FROM_HTML_MODE_LEGACY);
+    }
 
     private boolean isTargetInstalled() {
         try {

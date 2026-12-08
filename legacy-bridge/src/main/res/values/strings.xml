@@ -10,10 +10,10 @@
     <string name="migration_finishing">Finishing the move…</string>
     <string name="migration_close">Close</string>
 
-    <string name="migration_need_new_app">Haven 1.0 is now a separate app (com.arcturus.haven). This version only moves your existing work profile to it, so you keep all apps and data inside the profile.\n\nFirst install the new Haven in your personal profile. Do not set up isolation in it yet. Then come back here.</string>
+    <string name="migration_need_new_app"><![CDATA[Haven is now a separate app. This migration app moves your existing work profile to it, so you keep all work apps and their data.<br><br><b>1.</b> Tap <b>Download new Haven</b> and install it.<br><b>2.</b> Come back here.<br><br><b>Do not uninstall Haven migration yet.</b> It is needed to move your work profile.]]></string>
     <string name="migration_download">Download new Haven</string>
 
-    <string name="migration_ready">The new Haven is installed.\n\nTap Continue to open this screen inside your work profile and move the profile to the new app. Your work apps and their data stay where they are.</string>
+    <string name="migration_ready"><![CDATA[The new Haven is installed.<br><br>Tap <b>Continue in work profile</b> to move your work profile to it. Your work apps and their data stay where they are.<br><br><b>Do not uninstall Haven migration yet.</b> You can remove it at the end with the Finish button.]]></string>
     <string name="migration_continue">Continue in work profile</string>
     <string name="migration_work_paused">Your work profile is paused. Turn on work apps, then try again.</string>
     <string name="migration_no_work_profile">No work profile managed by this Haven was found.\n\nIf you have already moved it to the new Haven, you can uninstall this app.</string>
