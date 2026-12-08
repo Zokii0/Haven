@@ -15,6 +15,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.CrossProfileApps;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -49,6 +50,9 @@ public class MigrationActivity extends Activity {
     static final String TARGET_PACKAGE = "com.arcturus.haven";
     static final String TARGET_ADMIN_RECEIVER = "com.arcturus.haven.receivers.HavenDeviceAdminReceiver";
     static final String EXTRA_MIGRATED_FROM = "com.arcturus.haven.extra.MIGRATED_FROM";
+    /** Forwarded from the personal profile to the work profile; carries the APK paths. */
+    static final String ACTION_MIGRATE = "io.github.kennethchoinfosec.haven.action.MIGRATE";
+    static final String EXTRA_TARGET_APKS = "io.github.kennethchoinfosec.haven.extra.TARGET_APKS";
     private static final String ACTION_INSTALL_RESULT =
             "io.github.kennethchoinfosec.haven.migration.INSTALL_RESULT";
     private static final String RELEASES_URL =
@@ -57,6 +61,8 @@ public class MigrationActivity extends Activity {
     private DevicePolicyManager mPolicyManager;
     private AlertDialog mDialog;
     private BroadcastReceiver mInstallReceiver;
+    // APK paths of the new app, sent by the personal-profile side.
+    private String[] mTargetApks;
     // Set once the transfer has been attempted, so that onResume() does not replace the
     // result with a fresh evaluation (starting the new app pauses and resumes us).
     private boolean mShowingResult;
@@ -65,6 +71,21 @@ public class MigrationActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         mPolicyManager = getSystemService(DevicePolicyManager.class);
+        readTargetApks(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        readTargetApks(intent);
+    }
+
+    private void readTargetApks(Intent intent) {
+        String[] apks = intent == null ? null : intent.getStringArrayExtra(EXTRA_TARGET_APKS);
+        if (apks != null && apks.length > 0) {
+            mTargetApks = apks;
+        }
     }
 
     @Override
@@ -75,6 +96,7 @@ public class MigrationActivity extends Activity {
         }
         // Re-evaluate every time, e.g. after the user installed the new app and came back.
         if (mPolicyManager.isProfileOwnerApp(getPackageName())) {
+            registerMigrateForwarding(this);
             showWorkProfileStep();
         } else if (isInManagedProfile()) {
             showMessage(getString(R.string.migration_already_done));
@@ -127,6 +149,25 @@ public class MigrationActivity extends Activity {
             showMessage(getString(R.string.migration_work_paused));
             return;
         }
+
+        // An app in the work profile cannot see packages that are only installed in the
+        // personal profile, so send it the APK paths of the new app (like Haven does when it
+        // clones an app). This goes through the cross-profile intent filter that the bridge
+        // registers inside the work profile.
+        Intent forward = buildMigrateForwardIntent();
+        if (forward != null) {
+            try {
+                startActivity(forward);
+                finish();
+                return;
+            } catch (ActivityNotFoundException | SecurityException e) {
+                Log.w(TAG, "Cannot forward the migration intent", e);
+            }
+        }
+
+        // Fallback: the filter is not registered yet (e.g. the work profile has not run the
+        // updated bridge). Opening the bridge inside the profile registers it; the work-profile
+        // side then asks the user to come back here and continue again.
         try {
             getSystemService(CrossProfileApps.class).startMainActivity(
                     new ComponentName(this, MigrationActivity.class), workProfile);
@@ -134,6 +175,51 @@ public class MigrationActivity extends Activity {
         } catch (SecurityException | IllegalStateException e) {
             Log.w(TAG, "Cannot start migration inside the work profile", e);
             showMessage(getString(R.string.migration_cannot_open_work));
+        }
+    }
+
+    private Intent buildMigrateForwardIntent() {
+        final ApplicationInfo target;
+        try {
+            target = getPackageManager().getApplicationInfo(TARGET_PACKAGE, 0);
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
+        }
+        List<String> apks = new ArrayList<>();
+        apks.add(target.sourceDir);
+        if (target.splitSourceDirs != null) {
+            apks.addAll(Arrays.asList(target.splitSourceDirs));
+        }
+
+        Intent intent = new Intent(ACTION_MIGRATE)
+                .addCategory(Intent.CATEGORY_DEFAULT)
+                .putExtra(EXTRA_TARGET_APKS, apks.toArray(new String[0]));
+        // Pick the system's cross-profile forwarder, not our own copy in this profile.
+        List<ResolveInfo> matches = getPackageManager().queryIntentActivities(intent, 0);
+        for (ResolveInfo info : matches) {
+            if (!getPackageName().equals(info.activityInfo.packageName)) {
+                intent.setComponent(new ComponentName(
+                        info.activityInfo.packageName, info.activityInfo.name));
+                return intent;
+            }
+        }
+        return null;
+    }
+
+    /** Lets the personal profile start ACTION_MIGRATE inside this work profile. */
+    static void registerMigrateForwarding(Context context) {
+        DevicePolicyManager dpm = context.getSystemService(DevicePolicyManager.class);
+        if (!dpm.isProfileOwnerApp(context.getPackageName())) {
+            return;
+        }
+        IntentFilter filter = new IntentFilter(ACTION_MIGRATE);
+        filter.addCategory(Intent.CATEGORY_DEFAULT);
+        try {
+            dpm.addCrossProfileIntentFilter(
+                    new ComponentName(context, HavenDeviceAdminReceiver.class),
+                    filter, DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED);
+        } catch (SecurityException e) {
+            Log.w(TAG, "Cannot register the migration intent filter", e);
         }
     }
 
@@ -173,22 +259,20 @@ public class MigrationActivity extends Activity {
      * profile's copy into a PackageInstaller session instead.</p>
      */
     private void installTargetIntoProfile() {
-        final ApplicationInfo source;
-        try {
-            // MATCH_UNINSTALLED_PACKAGES returns packages that are installed for another
-            // user (the personal profile) but not for this one.
-            source = getPackageManager().getApplicationInfo(
-                    TARGET_PACKAGE, PackageManager.MATCH_UNINSTALLED_PACKAGES);
-        } catch (PackageManager.NameNotFoundException e) {
-            Log.w(TAG, "New app not found on this device", e);
-            showMessage(getString(R.string.migration_install_failed));
-            return;
-        }
-
         final List<String> apks = new ArrayList<>();
-        apks.add(source.sourceDir);
-        if (source.splitSourceDirs != null) {
-            apks.addAll(Arrays.asList(source.splitSourceDirs));
+        if (mTargetApks != null) {
+            // Sent by the personal-profile side of the bridge.
+            if (!areInstalledTargetApks(mTargetApks)) {
+                showMessage(getString(R.string.migration_install_failed_detail,
+                        "Unexpected APK location"));
+                return;
+            }
+            apks.addAll(Arrays.asList(mTargetApks));
+        } else {
+            // Without it, the personal profile's copy is usually not visible from here.
+            mShowingResult = false;
+            showMessage(getString(R.string.migration_open_from_personal));
+            return;
         }
 
         showDialog(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -231,6 +315,27 @@ public class MigrationActivity extends Activity {
                         getString(R.string.migration_install_failed_detail, message)));
             }
         }).start();
+    }
+
+    /**
+     * Only accept the installed copy of the new app: files under /data/app whose base APK
+     * declares com.arcturus.haven. Other apps cannot write there, so a forged intent cannot
+     * make us install some other APK as the new profile owner. PackageManager also requires
+     * the same signature as the copy already installed in the personal profile.
+     */
+    private boolean areInstalledTargetApks(String[] paths) {
+        try {
+            for (String path : paths) {
+                if (!new File(path).getCanonicalPath().startsWith("/data/app/")) {
+                    return false;
+                }
+            }
+        } catch (IOException e) {
+            return false;
+        }
+        android.content.pm.PackageInfo info =
+                getPackageManager().getPackageArchiveInfo(paths[0], 0);
+        return info != null && TARGET_PACKAGE.equals(info.packageName);
     }
 
     private IntentSender createInstallCallback() {
