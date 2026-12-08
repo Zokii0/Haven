@@ -18,7 +18,7 @@ android {
         // Must stay identical to the 0.1.x application ID so that this APK updates
         // the existing installation in both the personal and the work profile.
         applicationId = "io.github.kennethchoinfosec.haven"
-        // transferOwnership() and installExistingPackage() need API 28, which is
+        // transferOwnership() and CrossProfileApps need API 28, which is
         // also the minSdk of com.arcturus.haven.
         minSdk = 28
         targetSdk = 37

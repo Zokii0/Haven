@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Haven</string>
+    <string name="app_name" translatable="false">Haven migration</string>
     <string name="device_admin_label" translatable="false">Haven</string>
     <string name="device_admin_desc">App Isolation Service</string>
 
@@ -18,6 +18,8 @@
 
     <string name="migration_confirm">Move this work profile to the new Haven (com.arcturus.haven)?\n\nApps and data inside the profile are kept. Haven settings, freeze lists and shortcuts created by the old version are not carried over.</string>
     <string name="migration_start">Move profile</string>
+    <string name="migration_installing">Adding the new Haven to the work profile…</string>
+    <string name="migration_install_failed_detail">The new Haven could not be added to the work profile. Make sure it is installed in your personal profile, then try again.\n\n%1$s</string>
     <string name="migration_install_failed">The new Haven could not be added to the work profile. Make sure it is installed in your personal profile, then try again.</string>
     <string name="migration_not_supported">This version of the new Haven cannot take over an existing work profile yet. Update it and try again.\n\n%1$s</string>
     <string name="migration_failed">Moving the profile failed. Your work profile and its apps were not changed.\n\n%1$s</string>

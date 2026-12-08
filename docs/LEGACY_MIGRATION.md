@@ -20,7 +20,10 @@ updates the existing 0.1.x installation in place and hands the work profile over
 3. Opening the bridge in the personal profile checks that the new app is installed and
    opens the bridge inside the work profile (`CrossProfileApps.startMainActivity`).
 4. Inside the work profile, the bridge:
-   - adds `com.arcturus.haven` to the profile with `installExistingPackage()` if needed,
+   - installs `com.arcturus.haven` into the profile if needed, by streaming the APK of the
+     personal-profile copy into a `PackageInstaller` session (the same way Haven installs
+     apps into the work profile; `installExistingPackage()` is limited to device owners and
+     affiliated profile owners),
    - clears the 0.1.x cross-profile intent filters,
    - calls `transferOwnership()` to `com.arcturus.haven/.receivers.HavenDeviceAdminReceiver`,
    - starts the new app once inside the profile.

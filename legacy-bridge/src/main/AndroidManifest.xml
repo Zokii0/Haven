@@ -17,6 +17,9 @@
     <uses-feature android:name="android.software.device_admin" android:required="true" />
     <uses-feature android:name="android.software.managed_users" android:required="true" />
 
+    <!-- Installs com.arcturus.haven into the work profile with PackageInstaller. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <queries>
         <package android:name="com.arcturus.haven" />
     </queries>

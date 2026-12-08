@@ -2,11 +2,18 @@ package io.github.kennethchoinfosec.haven.migration;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
 import android.app.admin.DevicePolicyManager;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.IntentSender;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.CrossProfileApps;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -16,6 +23,13 @@ import android.os.UserHandle;
 import android.os.UserManager;
 import android.util.Log;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import io.github.kennethchoinfosec.haven.R;
@@ -26,7 +40,7 @@ import io.github.kennethchoinfosec.haven.receivers.HavenDeviceAdminReceiver;
  *
  * <p>Personal profile: checks that the new app is installed and opens this activity inside
  * the work profile. Work profile (where this package is the profile owner): installs the
- * new app into the profile if needed and calls
+ * new app into the profile with PackageInstaller if needed and calls
  * {@link DevicePolicyManager#transferOwnership}.</p>
  */
 public class MigrationActivity extends Activity {
@@ -35,11 +49,14 @@ public class MigrationActivity extends Activity {
     static final String TARGET_PACKAGE = "com.arcturus.haven";
     static final String TARGET_ADMIN_RECEIVER = "com.arcturus.haven.receivers.HavenDeviceAdminReceiver";
     static final String EXTRA_MIGRATED_FROM = "com.arcturus.haven.extra.MIGRATED_FROM";
+    private static final String ACTION_INSTALL_RESULT =
+            "io.github.kennethchoinfosec.haven.migration.INSTALL_RESULT";
     private static final String RELEASES_URL =
             "https://github.com/Kenneth-Cho-InfoSec/Haven/releases/latest";
 
     private DevicePolicyManager mPolicyManager;
     private AlertDialog mDialog;
+    private BroadcastReceiver mInstallReceiver;
     // Set once the transfer has been attempted, so that onResume() does not replace the
     // result with a fresh evaluation (starting the new app pauses and resumes us).
     private boolean mShowingResult;
@@ -68,6 +85,7 @@ public class MigrationActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        unregisterInstallReceiver();
         dismissDialog();
         super.onDestroy();
     }
@@ -139,24 +157,147 @@ public class MigrationActivity extends Activity {
 
     private void migrate() {
         mShowingResult = true;
+        if (isTargetInstalled()) {
+            transferProfile();
+        } else {
+            installTargetIntoProfile();
+        }
+    }
+
+    /**
+     * Installs the copy of the new app from the personal profile into this work profile.
+     *
+     * <p>DevicePolicyManager#installExistingPackage() is limited to device owners and
+     * affiliated profile owners, so it is not available to an ordinary work profile. Like
+     * Haven's own "install into work profile", this streams the APK files of the personal
+     * profile's copy into a PackageInstaller session instead.</p>
+     */
+    private void installTargetIntoProfile() {
+        final ApplicationInfo source;
+        try {
+            // MATCH_UNINSTALLED_PACKAGES returns packages that are installed for another
+            // user (the personal profile) but not for this one.
+            source = getPackageManager().getApplicationInfo(
+                    TARGET_PACKAGE, PackageManager.MATCH_UNINSTALLED_PACKAGES);
+        } catch (PackageManager.NameNotFoundException e) {
+            Log.w(TAG, "New app not found on this device", e);
+            showMessage(getString(R.string.migration_install_failed));
+            return;
+        }
+
+        final List<String> apks = new ArrayList<>();
+        apks.add(source.sourceDir);
+        if (source.splitSourceDirs != null) {
+            apks.addAll(Arrays.asList(source.splitSourceDirs));
+        }
+
+        showDialog(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(R.string.migration_title)
+                .setMessage(R.string.migration_installing)
+                .setCancelable(false));
+
+        new Thread(() -> {
+            String error = null;
+            try {
+                PackageInstaller installer = getPackageManager().getPackageInstaller();
+                PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+                        PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                params.setAppPackageName(TARGET_PACKAGE);
+                int sessionId = installer.createSession(params);
+                try (PackageInstaller.Session session = installer.openSession(sessionId)) {
+                    int index = 0;
+                    for (String path : apks) {
+                        File file = new File(path);
+                        try (InputStream in = new FileInputStream(file);
+                             OutputStream out = session.openWrite(
+                                     "apk" + (index++) + ".apk", 0, file.length())) {
+                            byte[] buffer = new byte[64 * 1024];
+                            int read;
+                            while ((read = in.read(buffer)) != -1) {
+                                out.write(buffer, 0, read);
+                            }
+                            session.fsync(out);
+                        }
+                    }
+                    session.commit(createInstallCallback());
+                }
+            } catch (IOException | RuntimeException e) {
+                Log.w(TAG, "Installing the new app into the work profile failed", e);
+                error = String.valueOf(e.getMessage());
+            }
+            if (error != null) {
+                final String message = error;
+                runOnUiThread(() -> showMessage(
+                        getString(R.string.migration_install_failed_detail, message)));
+            }
+        }).start();
+    }
+
+    private IntentSender createInstallCallback() {
+        unregisterInstallReceiver();
+        mInstallReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                onInstallResult(intent);
+            }
+        };
+        IntentFilter filter = new IntentFilter(ACTION_INSTALL_RESULT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(mInstallReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(mInstallReceiver, filter);
+        }
+        Intent intent = new Intent(ACTION_INSTALL_RESULT).setPackage(getPackageName());
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // PackageInstaller fills in the result extras.
+            flags |= PendingIntent.FLAG_MUTABLE;
+        }
+        return PendingIntent.getBroadcast(this, 0, intent, flags).getIntentSender();
+    }
+
+    private void onInstallResult(Intent intent) {
+        int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS,
+                PackageInstaller.STATUS_FAILURE);
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            // Not a silent install on this device: let the user confirm it.
+            Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirm != null) {
+                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try {
+                    startActivity(confirm);
+                    return;
+                } catch (ActivityNotFoundException | SecurityException e) {
+                    Log.w(TAG, "Cannot show the install confirmation", e);
+                }
+            }
+            status = PackageInstaller.STATUS_FAILURE;
+        }
+        unregisterInstallReceiver();
+        if (status == PackageInstaller.STATUS_SUCCESS && isTargetInstalled()) {
+            transferProfile();
+        } else {
+            String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+            Log.w(TAG, "Install into the work profile failed: " + status + " " + message);
+            showMessage(getString(R.string.migration_install_failed_detail,
+                    String.valueOf(message)));
+        }
+    }
+
+    private void unregisterInstallReceiver() {
+        if (mInstallReceiver != null) {
+            try {
+                unregisterReceiver(mInstallReceiver);
+            } catch (IllegalArgumentException ignored) {
+                // Already unregistered.
+            }
+            mInstallReceiver = null;
+        }
+    }
+
+    private void transferProfile() {
         ComponentName admin = new ComponentName(this, HavenDeviceAdminReceiver.class);
         ComponentName target = new ComponentName(TARGET_PACKAGE, TARGET_ADMIN_RECEIVER);
-
-        if (!isTargetInstalled()) {
-            boolean installed;
-            try {
-                // Makes the copy that is already installed in the personal profile
-                // available inside this work profile.
-                installed = mPolicyManager.installExistingPackage(admin, TARGET_PACKAGE);
-            } catch (SecurityException e) {
-                Log.w(TAG, "installExistingPackage failed", e);
-                installed = false;
-            }
-            if (!installed || !isTargetInstalled()) {
-                showMessage(getString(R.string.migration_install_failed));
-                return;
-            }
-        }
 
         try {
             // The intent filters registered by 0.1.x point to actions that no longer exist
