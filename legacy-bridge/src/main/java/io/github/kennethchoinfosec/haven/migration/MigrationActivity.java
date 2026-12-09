@@ -622,6 +622,17 @@ public class MigrationActivity extends Activity {
             }
         }
 
+        // This copy inside the work profile is not needed anymore. A profile owner of an
+        // ordinary work profile cannot uninstall silently, and the new Haven usually hides its
+        // own launcher activity before it could ask, so ask for it here while we are still in
+        // the foreground. The system shows the usual uninstall prompt (with the work badge).
+        try {
+            startActivity(new Intent(Intent.ACTION_DELETE,
+                    Uri.fromParts("package", getPackageName(), null)));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Log.w(TAG, "Cannot ask to uninstall the work-profile copy", e);
+        }
+
         if (openedPersonal) {
             finish();
         } else {
