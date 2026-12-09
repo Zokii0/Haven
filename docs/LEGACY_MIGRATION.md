@@ -44,8 +44,10 @@ updates the existing 0.1.x installation in place and hands the work profile over
 
 After the transfer, the work-profile side opens the personal-profile side of the bridge,
 which shows a Finish button: it opens the new Haven and asks the user to uninstall the
-bridge from the personal profile. The new Haven hides the bridge's leftover copy inside the
-work profile and tries to uninstall it (`removeLegacyHavenFromProfile()`).
+bridge from the personal profile. When the bridge starts the new Haven inside the work
+profile, the new Haven asks to uninstall the bridge's leftover copy there, through its usual
+uninstall flow (a profile owner of an ordinary work profile cannot uninstall silently). If
+that prompt is dismissed, the copy can be uninstalled later from the work app list.
 
 If the new Haven is opened before the migration, it detects the old package and the existing
 work profile (`LegacyMigration`) and points the user to Haven migration instead of starting a
