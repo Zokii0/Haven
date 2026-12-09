@@ -1,6 +1,5 @@
 package com.arcturus.haven.ui
 
-import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -30,7 +29,6 @@ class WelcomeModeActivity : AppCompatActivity() {
             // starts this activity once inside the work profile. This applies the
             // profile-owner policies and hides the launcher entry again.
             Utility.adoptTransferredWorkProfile(this)
-            removeLegacyHavenFromProfile()
             finish()
             return
         }
@@ -77,18 +75,6 @@ class WelcomeModeActivity : AppCompatActivity() {
                 routeToMode(selectedMode)
             }
         }
-    }
-
-    // After a migration, the bridge (Haven migration) is still installed inside the work
-    // profile but no longer needed. Ask the user to uninstall it, the same way Haven
-    // uninstalls work apps (a profile owner of an ordinary work profile cannot do it silently).
-    private fun removeLegacyHavenFromProfile() {
-        if (!Utility.isLegacyHavenInstalled(this)) return
-        val uninstall = Intent(DummyActivity.UNINSTALL_PACKAGE)
-            .setComponent(ComponentName(this, DummyActivity::class.java))
-            .putExtra("package", Utility.LEGACY_PACKAGE)
-        DummyActivity.registerSameProcessRequest(uninstall)
-        runCatching { startActivity(uninstall) }
     }
 
     private fun selectMode(mode: HavenExperienceMode) {

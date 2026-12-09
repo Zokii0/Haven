@@ -668,35 +668,32 @@ public class MigrationActivity extends Activity {
             return;
         }
 
-        // Bring the personal-profile side to the front first: it shows the final step
-        // (open the new Haven, uninstall this bridge). Do this before starting the new app,
-        // because the new app hides this package inside the profile, which ends this process.
-        boolean openedPersonal = openPersonalProfile();
-
         // Start the new app once inside the profile so that it leaves the stopped state and
         // finishes its profile-owner setup even if the TRANSFER_OWNERSHIP_COMPLETE broadcast
-        // was not delivered. Its launcher entry hides itself again right away.
+        // was not delivered. Its launcher entry may already be hidden, then this is skipped.
         Intent launch = getPackageManager().getLaunchIntentForPackage(TARGET_PACKAGE);
         if (launch != null) {
             try {
-                startActivity(launch);
+                startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION));
             } catch (ActivityNotFoundException | SecurityException e) {
                 Log.w(TAG, "Could not start the new app inside the work profile", e);
             }
         }
 
         // This copy inside the work profile is not needed anymore. A profile owner of an
-        // ordinary work profile cannot uninstall silently, and the new Haven usually hides its
-        // own launcher activity before it could ask, so ask for it here while we are still in
-        // the foreground. The system shows the usual uninstall prompt (with the work badge).
+        // ordinary work profile cannot uninstall silently, so ask for it while we are still in
+        // the foreground (system prompt with the work badge). The personal-profile side is
+        // waiting behind it and shows Finish once this prompt is gone.
         try {
             startActivity(new Intent(Intent.ACTION_DELETE,
                     Uri.fromParts("package", getPackageName(), null)));
+            finish();
+            return;
         } catch (ActivityNotFoundException | SecurityException e) {
             Log.w(TAG, "Cannot ask to uninstall the work-profile copy", e);
         }
 
-        if (openedPersonal) {
+        if (openPersonalProfile()) {
             finish();
         } else {
             showMessage(getString(R.string.migration_done));

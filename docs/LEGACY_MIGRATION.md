@@ -46,8 +46,7 @@ After the transfer, the work-profile side opens the personal-profile side of the
 which shows a Finish button: it opens the new Haven and asks the user to uninstall the
 bridge from the personal profile. Right after the transfer, the bridge's copy inside the work
 profile asks to uninstall itself (system prompt with the work badge), because a profile owner
-of an ordinary work profile cannot uninstall silently. The new Haven also offers this when it
-is started inside the profile. If the prompt is dismissed, the copy can be uninstalled later
+of an ordinary work profile cannot uninstall silently. If the prompt is dismissed, the copy can be uninstalled later
 from the work app list.
 
 If the new Haven is opened before the migration, it detects the old package and the existing

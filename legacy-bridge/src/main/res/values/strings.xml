@@ -21,7 +21,7 @@
     <string name="migration_no_work_profile_get_new"><![CDATA[There is no work profile from the old Haven on this device, so there is nothing to move.<br><br>Haven is now a separate app. Tap <b>Download new Haven</b> to get it. After that, you can uninstall this migration app.]]></string>
     <string name="migration_cannot_open_work">Could not open Haven inside the work profile. Open it from the Work tab of your launcher instead.</string>
 
-    <string name="migration_confirm"><![CDATA[Move this work profile to the new Haven?<br><br>Apps and data inside the profile are kept. Haven settings, freeze lists and shortcuts from the old version are not carried over.<br><br>Android will ask you to <b>allow installs from Haven migration</b>. Turn the switch on, and Haven migration continues by itself. Then confirm <b>Install</b>.]]></string>
+    <string name="migration_confirm"><![CDATA[Move this work profile to the new Haven?<br><br>Apps and data inside the profile are kept. Haven settings, freeze lists and shortcuts from the old version are not carried over.<br><br>Android will ask you to <b>allow installs from Haven migration</b>. Turn it on and confirm <b>Install</b>. If the settings screen stays open afterwards, tap <b>Back</b>.]]></string>
     <string name="migration_start">Move profile</string>
     <string name="migration_open_from_personal">To continue, open Haven migration in your personal profile and tap Continue in work profile.</string>
     <string name="migration_installing">Adding the new Haven to the work profile…</string>

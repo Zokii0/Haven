@@ -127,16 +127,6 @@ public class Utility {
     // Package name of Haven 0.1.x and of the 0.1.6 migration bridge.
     public static final String LEGACY_PACKAGE = "io.github.kennethchoinfosec.haven";
 
-    // True if Haven 0.1.x / the migration bridge is still installed in this profile.
-    public static boolean isLegacyHavenInstalled(Context context) {
-        try {
-            context.getPackageManager().getPackageInfo(LEGACY_PACKAGE, 0);
-            return true;
-        } catch (PackageManager.NameNotFoundException e) {
-            return false;
-        }
-    }
-
     // Enforce policies and configurations in the work profile
     public static void enforceWorkProfilePolicies(Context context) {
         DevicePolicyManager manager = context.getSystemService(DevicePolicyManager.class);
