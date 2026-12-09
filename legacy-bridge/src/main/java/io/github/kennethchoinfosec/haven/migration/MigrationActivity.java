@@ -177,6 +177,12 @@ public class MigrationActivity extends Activity {
                 return;
             }
         }
+        if (findWorkProfile() == null) {
+            // Nothing to move: this user never set up a work profile with the old Haven (or
+            // removed it). Point them to the new Haven and let them remove this app.
+            showNoProfileStep();
+            return;
+        }
         if (!isTargetInstalled()) {
             showDialog(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle(R.string.migration_title)
@@ -188,7 +194,7 @@ public class MigrationActivity extends Activity {
 
         UserHandle workProfile = findWorkProfile();
         if (workProfile == null) {
-            showMessage(getString(R.string.migration_no_work_profile));
+            showNoProfileStep();
             return;
         }
 
@@ -197,6 +203,22 @@ public class MigrationActivity extends Activity {
                 .setMessage(html(R.string.migration_ready))
                 .setPositiveButton(R.string.migration_continue, (d, w) -> openInWorkProfile(workProfile))
                 .setNegativeButton(R.string.migration_close, (d, w) -> finish()));
+    }
+
+    private void showNoProfileStep() {
+        AlertDialog.Builder builder = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(R.string.migration_title)
+                .setMessage(html(isTargetInstalled()
+                        ? R.string.migration_no_work_profile
+                        : R.string.migration_no_work_profile_get_new))
+                .setNegativeButton(R.string.migration_close, (d, w) -> finish());
+        if (isTargetInstalled()) {
+            // Same as Finish: open the new Haven and offer to uninstall this app.
+            builder.setPositiveButton(R.string.migration_finish, (d, w) -> finishMigration());
+        } else {
+            builder.setPositiveButton(R.string.migration_download, (d, w) -> openReleasesPage());
+        }
+        showDialog(builder);
     }
 
     private void showFinishStep() {
