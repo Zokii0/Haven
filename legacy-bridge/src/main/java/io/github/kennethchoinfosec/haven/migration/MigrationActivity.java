@@ -26,6 +26,7 @@ import android.os.Looper;
 import android.os.PersistableBundle;
 import android.os.UserHandle;
 import android.os.UserManager;
+import android.provider.Settings;
 import android.util.Log;
 
 import java.io.File;
@@ -80,6 +81,11 @@ public class MigrationActivity extends Activity {
     private boolean mWaitingForTransfer;
     private boolean mResumed;
     private boolean mPendingTransfer;
+    private boolean mPermissionChecked;
+    private boolean mSkipPermissionCheck;
+    // Not cleared in onPause(): it watches the permission while Settings is in front.
+    private final Handler mPermissionHandler = new Handler(Looper.getMainLooper());
+    private static final int REQUEST_INSTALL_PERMISSION = 1;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -139,6 +145,7 @@ public class MigrationActivity extends Activity {
     @Override
     protected void onDestroy() {
         mHandler.removeCallbacksAndMessages(null);
+        mPermissionHandler.removeCallbacksAndMessages(null);
         unregisterInstallReceiver();
         dismissDialog();
         super.onDestroy();
@@ -434,6 +441,11 @@ public class MigrationActivity extends Activity {
      * profile's copy into a PackageInstaller session instead.</p>
      */
     private void installTargetIntoProfile() {
+        if (!mPermissionChecked && !mSkipPermissionCheck
+                && !getPackageManager().canRequestPackageInstalls()) {
+            requestInstallPermission();
+            return;
+        }
         final List<String> apks = new ArrayList<>();
         if (mTargetApks != null) {
             // Sent by the personal-profile side of the bridge.
@@ -511,6 +523,57 @@ public class MigrationActivity extends Activity {
         android.content.pm.PackageInfo info =
                 getPackageManager().getPackageArchiveInfo(paths[0], 0);
         return info != null && TARGET_PACKAGE.equals(info.packageName);
+    }
+
+    /**
+     * Opens "Install unknown apps" for this app ourselves, instead of letting the installer do
+     * it. Android leaves that settings screen open after the switch is turned on, so we watch
+     * for the permission and close the screen (finishActivity) as soon as it is granted.
+     */
+    private void requestInstallPermission() {
+        Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.fromParts("package", getPackageName(), null));
+        try {
+            startActivityForResult(settings, REQUEST_INSTALL_PERMISSION);
+        } catch (ActivityNotFoundException e) {
+            // Fall back to the installer's own prompt.
+            Log.w(TAG, "Cannot open the install permission screen", e);
+            mSkipPermissionCheck = true;
+            installTargetIntoProfileAfterPermission();
+            return;
+        }
+        mPermissionHandler.removeCallbacksAndMessages(null);
+        mPermissionHandler.postDelayed(mPermissionPoll, 500);
+    }
+
+    private final Runnable mPermissionPoll = new Runnable() {
+        @Override
+        public void run() {
+            if (getPackageManager().canRequestPackageInstalls()) {
+                finishActivity(REQUEST_INSTALL_PERMISSION);
+            } else {
+                mPermissionHandler.postDelayed(this, 500);
+            }
+        }
+    };
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_INSTALL_PERMISSION) {
+            return;
+        }
+        mPermissionHandler.removeCallbacksAndMessages(null);
+        if (getPackageManager().canRequestPackageInstalls()) {
+            installTargetIntoProfileAfterPermission();
+        } else {
+            showMessage(getString(R.string.migration_install_permission_needed));
+        }
+    }
+
+    private void installTargetIntoProfileAfterPermission() {
+        mPermissionChecked = true;
+        installTargetIntoProfile();
     }
 
     private IntentSender createInstallCallback() {
